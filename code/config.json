@@ -1,0 +1,46 @@
+{
+  "business": "Bright Dental Studio",
+  "address": "Midtown, New York",
+  "timeZone": "America/New_York",
+  "calendarId": "",
+  "hours": {
+    "start": "09:00",
+    "end": "17:00",
+    "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "slotStepMinutes": 30,
+  "maxSlots": 6,
+  "services": {
+    "consult": {
+      "title": "Free consultation",
+      "minutes": 30
+    },
+    "checkup": {
+      "title": "Check-up and cleaning",
+      "minutes": 30
+    },
+    "whitening": {
+      "title": "Teeth whitening",
+      "minutes": 60
+    }
+  },
+  "template": {
+    "name": "booking_followup",
+    "lang": "en_US",
+    "text": "Hi {{1}}, thanks for your request for {{2}} at {{3}}. Tap below to pick a time that suits you.",
+    "buttons": [
+      "Pick a time"
+    ]
+  },
+  "reminderTemplate": {
+    "name": "appointment_reminder",
+    "lang": "en_US",
+    "text": "Hi {{1}}, a reminder of your {{2}} on {{3}} at {{4}}. Reply CHANGE if you need another time."
+  }
+}

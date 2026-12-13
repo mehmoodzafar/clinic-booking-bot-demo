@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhatsApp Booking Bot: website form to WhatsApp to Google Calendar (working demo)</title>
+<meta name="description" content="Working demo: a website form starts a WhatsApp chat, the bot offers real free times from the calendar, books, moves and reminds. Sample business, test data.">
+<link rel="stylesheet" href="style.css">
+<style>
+.cal-day{margin-bottom:12px}
+.cal-day h4{margin:0 0 4px;font-size:13.5px}
+.ev{display:flex;gap:8px;font-size:13px;padding:4px 8px;border-radius:6px;background:#f1f3f2;margin-bottom:3px}
+.ev b{min-width:118px;font-weight:600}
+.ev.bot{background:var(--accent2);border:1px solid #bfe3d6}
+.ev.taken{background:#fde8e7}
+.ev.flash{animation:fl 1.2s}
+@keyframes fl{from{box-shadow:0 0 0 3px #0f7b5f88}to{box-shadow:none}}
+.biz{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+.biz .logo{width:38px;height:38px;border-radius:10px;background:#dff1ff;color:#155e8c;display:grid;place-items:center;font-weight:800}
+.biz b{display:block}
+.biz span{font-size:13px;color:var(--mute)}
+.tools{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.tools .btn{justify-content:flex-start}
+.note{font-size:12.5px;color:var(--mute);margin-top:4px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div>
+    <h1>WhatsApp Booking Bot: website form to WhatsApp to Google Calendar</h1>
+    <p>Working demo. Sample business (Bright Dental Studio), test data. Built solo by Mehmood Zafar.</p>
+  </div>
+  <span class="badge">Sample business, test data</span>
+  <div class="links">
+    <a class="btn" href="https://github.com/mehmoodzafar/whatsapp-booking-bot-demo" target="_blank" rel="noopener">Code on GitHub</a>
+  </div>
+</div></header>
+
+<main>
+<ul class="steps">
+  <li><b>1</b> Customer fills the website form</li>
+  <li><b>2</b> Bot sends an approved WhatsApp template</li>
+  <li><b>3</b> Customer picks a real free time</li>
+  <li><b>4</b> Booking lands in Google Calendar</li>
+  <li><b>5</b> CHANGE moves it, reminder the day before</li>
+</ul>
+
+<div class="grid three">
+  <section class="card">
+    <div class="biz"><div class="logo">BD</div><div><b>Bright Dental Studio</b><span>Book a visit (website form)</span></div></div>
+    <form id="bookform" novalidate>
+      <label class="f" for="f-name">Your name</label>
+      <input class="f-in" id="f-name" value="Sarah Miller" autocomplete="off">
+      <label class="f" for="f-phone">WhatsApp number <small>(sample, not real)</small></label>
+      <input class="f-in" id="f-phone" value="+1 (555) 010-0148" autocomplete="off">
+      <label class="f" for="f-service">Service</label>
+      <select class="f-in" id="f-service"></select>
+      <label class="f" for="f-day">Preferred day</label>
+      <select class="f-in" id="f-day"></select>
+      <input class="hp" id="f-website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="err" id="f-err"></div>
+      <button class="btn primary" type="submit" style="width:100%;justify-content:center">Send and continue on WhatsApp</button>
+    </form>
+    <div class="tools">
+      <button class="btn" id="t-quick">&#9654; Quick run (form, pick a time, book)</button>
+      <button class="btn" id="t-taken">Another patient takes the first time offered</button>
+      <button class="btn" id="t-change">Send CHANGE (move the booking)</button>
+      <button class="btn" id="t-remind">Run the reminder job (day before)</button>
+      <button class="btn warn" id="t-badphone">Try a bad phone number</button>
+      <button class="btn warn" id="t-forged">Send a forged webhook</button>
+      <button class="btn" id="t-reset">Reset demo</button>
+    </div>
+    <p class="note">Tip: the "fully booked" day shows how the bot moves to the next free day.</p>
+  </section>
+
+  <section>
+    <div class="phone">
+      <div class="bar"><div class="av">BD</div><div><b>Bright Dental Studio</b><span>WhatsApp Business (Cloud API)</span></div></div>
+      <div id="chat"></div>
+      <form id="composer"><input id="msg" placeholder="Type a message" autocomplete="off"><button>Send</button></form>
+    </div>
+  </section>
+
+  <section class="card side">
+    <div class="tabs">
+      <button data-pane="p-cal" class="on">Google Calendar</button>
+      <button data-pane="p-log">Server log (webhooks + API calls)</button>
+    </div>
+    <div class="pane on" id="p-cal">
+      <p class="note" style="margin-top:0">Clinic time (New York). Grey = other patients (test data). Green = booked by the bot.</p>
+      <div id="cal"></div>
+    </div>
+    <div class="pane" id="p-log"><div id="log"></div></div>
+  </section>
+</div>
+
+<div class="honest card">
+  <h3>What runs here, and what is swapped</h3>
+  This page runs the same <code>flow.js</code> and <code>slots.js</code> as the Node.js server in the GitHub repo. Only the import lines differ.
+  <ul>
+    <li><b>Real code:</b> form checks and spam honeypot, template, free-time maths in the clinic's time zone, double-booking re-check, CHANGE moves the same event, reminder job 20 to 28 hours ahead, Meta webhook format, X-Hub-Signature-256 check (HMAC-SHA256).</li>
+    <li><b>Swapped for the browser:</b> WhatsApp sends are shown as the exact JSON the server POSTs to the Graph API, instead of going to a phone. The calendar is an in-page copy with the same API shape, instead of Google Calendar.</li>
+    <li><b>Tested on the real thing:</b> on 4 Nov 2026 the server version passed 13 of 13 checks against a real Google Calendar (double booking blocked, CHANGE moved the same event, one reminder per booking). WhatsApp sends in that run were dry-run payloads.</li>
+  </ul>
+</div>
+</main>
+<footer>Built with Node.js, WhatsApp Cloud API and Google Calendar API. No libraries.</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

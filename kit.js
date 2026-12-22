@@ -12,6 +12,9 @@ const APP_SECRET = "demo_app_secret"; // stand-in for your Meta App Secret
 export function createKit({ customer, onMessage, templates = {} }) {
   const chat = $("#chat"), log = $("#log"), input = $("#msg"), form = $("#composer");
   let busy = Promise.resolve();
+  let runId = 0; // a new run, or the visitor typing, stops the run before it
+  const line = $(".phone .bar span"), idleText = line.textContent;
+  const reach = () => chat.closest(".phone").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
 
   function logStep(kind, title, json, extra = "") {
     const el = document.createElement("details");
@@ -26,9 +29,11 @@ export function createKit({ customer, onMessage, templates = {} }) {
     b.className = "bubble " + side;
     b.innerHTML = html + `<span class="time">${clock()}</span>`;
     chat.append(b);
-    chat.scrollTop = chat.scrollHeight;
+    show(b);
     return b;
   }
+  // Newest message in view. A message taller than the chat shows from its top.
+  function show(b) { chat.scrollTop = Math.min(chat.scrollHeight, b.offsetTop - 10); if (b.offsetHeight < chat.clientHeight) chat.scrollTop = chat.scrollHeight; }
 
   function disableOld() {
     chat.querySelectorAll(".choices button:not([disabled])").forEach((x) => (x.disabled = true));
@@ -39,25 +44,29 @@ export function createKit({ customer, onMessage, templates = {} }) {
     const to = p.to === customer.wa_id ? "customer" : "owner";
     logStep("out", `POST ${wa.GRAPH}/PHONE_NUMBER_ID/messages (${p.type}${p.interactive ? ": " + p.interactive.type : ""}) to ${to}`, p);
     if (to !== "customer") return; // owner alerts show in the side panel, not in this chat
-    await new Promise((r) => setTimeout(r, 350));
+    line.textContent = "typing…";
+    await new Promise((r) => setTimeout(r, 600));
+    line.textContent = idleText;
     if (p.type === "text") bubble("them", fmt(p.text.body));
     if (p.type === "interactive" && p.interactive.type === "button") {
       const b = bubble("them", fmt(p.interactive.body.text) + `<div class="choices"></div>`);
       for (const btn of p.interactive.action.buttons) {
         const x = document.createElement("button");
         x.textContent = btn.reply.title;
-        x.onclick = () => { disableOld(); send({ buttonReply: { id: btn.reply.id, title: btn.reply.title } }, btn.reply.title); };
+        x.onclick = (e) => { if (e.isTrusted) stop(); disableOld(); send({ buttonReply: { id: btn.reply.id, title: btn.reply.title } }, btn.reply.title); };
         $(".choices", b).append(x);
       }
+      show(b);
     }
     if (p.type === "interactive" && p.interactive.type === "list") {
       const b = bubble("them", fmt(p.interactive.body.text) + `<div class="choices list"><div class="list-h">${esc(p.interactive.action.sections[0].title)}</div></div>`);
       for (const row of p.interactive.action.sections[0].rows) {
         const x = document.createElement("button");
         x.innerHTML = `${esc(row.title)}${row.description ? `<small>${esc(row.description)}</small>` : ""}`;
-        x.onclick = () => { disableOld(); send({ listReply: { id: row.id, title: row.title, description: row.description } }, row.title); };
+        x.onclick = (e) => { if (e.isTrusted) stop(); disableOld(); send({ listReply: { id: row.id, title: row.title, description: row.description } }, row.title); };
         $(".choices", b).append(x);
       }
+      show(b);
     }
     if (p.type === "template") {
       const t = templates[p.template.name];
@@ -68,9 +77,10 @@ export function createKit({ customer, onMessage, templates = {} }) {
         const payload = p.template.components.find((c) => c.type === "button" && c.index === String(i))?.parameters[0].payload;
         const x = document.createElement("button");
         x.textContent = label;
-        x.onclick = () => { disableOld(); send({ templateButton: { payload, text: label } }, label); };
+        x.onclick = (e) => { if (e.isTrusted) stop(); disableOld(); send({ templateButton: { payload, text: label } }, label); };
         $(".choices", b).append(x);
       });
+      show(b);
     }
   });
 
@@ -101,27 +111,52 @@ export function createKit({ customer, onMessage, templates = {} }) {
     if (!ok) logStep("bad", "Signature does not match: 401, the message never reaches the flow", null);
   }
 
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const t = input.value.trim();
     if (!t) return;
     input.value = "";
+    stop();
+    await idle();
     disableOld();
     send({ text: t });
   });
 
   // Scripted runs for the "Try" buttons: waits for the bot each time.
-  async function script(steps) {
+  // On a phone the result sits below the chat, so point to it when there is something to see.
+  const cueBtn = document.createElement("button");
+  cueBtn.type = "button"; cueBtn.className = "btn cue";
+  cueBtn.onclick = () => $(".result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+  chat.closest(".phone").after(cueBtn);
+  const cue = (text) => { cueBtn.textContent = text || ""; cueBtn.classList.toggle("show", !!text); };
+
+  // Every scripted run can be stopped from the chat header.
+  const stopBtn = document.createElement("button");
+  stopBtn.type = "button"; stopBtn.className = "stop"; stopBtn.textContent = "Stop"; stopBtn.hidden = true;
+  stopBtn.setAttribute("aria-label", "Stop the demo run");
+  stopBtn.onclick = () => stop();
+  $(".phone .bar").append(stopBtn);
+
+  const stop = () => { runId += 1; stopBtn.hidden = true; };
+  const token = () => runId;
+  async function idle() { let b; do { b = busy; await b; } while (b !== busy); }
+  // Pass a token taken earlier to skip the run if something stopped it in between.
+  async function script(steps, since) {
+    if (since !== undefined && since !== runId) return;
+    const mine = ++runId;
+    stopBtn.hidden = false;
     for (const s of steps) {
       await busy;
-      await new Promise((r) => setTimeout(r, 650));
+      await new Promise((r) => setTimeout(r, 900));
+      if (mine !== runId) return;
       if (s.text) { disableOld(); await send({ text: s.text }); continue; }
       const btn = [...chat.querySelectorAll(".choices button:not([disabled])")].find((b) => b.textContent.startsWith(s.tap));
       if (btn) btn.click(); else { disableOld(); await send({ text: s.tap }); }
       await new Promise((r) => setTimeout(r, 50));
     }
     await busy;
+    if (mine === runId) stopBtn.hidden = true;
   }
 
-  return { send, logStep, forged, script, bubble, clear: () => { chat.innerHTML = ""; log.innerHTML = ""; } };
+  return { send, cue, stop, token, idle, reach, logStep, forged, script, bubble, clear: () => { chat.innerHTML = ""; log.innerHTML = ""; } };
 }
